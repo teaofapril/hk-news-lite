@@ -14,29 +14,29 @@ const parser = new Parser();
 let newsDatabase = [];
 
 /* -----------------------------------------------------------
- * 소스 정의 (안정 URL 위주로 갱신)
+ * 소스 정의
  * ---------------------------------------------------------*/
 // 홍콩 전문 RSS (SCMP + HKEX)
 const HK_SPECIALIZED_FEEDS = [
-  { url: 'https://www.scmp.com/rss/4/feed', category: 'hk-general', name: 'SCMP 전체', priority: 'high' },
-  { url: 'https://www.scmp.com/rss/2/feed', category: 'hk-local',  name: 'SCMP 홍콩', priority: 'high' },
+  { url: 'https://www.scmp.com/rss/4/feed',  category: 'hk-general',     name: 'SCMP 전체', priority: 'high' },
+  { url: 'https://www.scmp.com/rss/2/feed',  category: 'hk-local',       name: 'SCMP 홍콩', priority: 'high' },
   { url: 'https://www.scmp.com/rss/91/feed', category: 'china-mainland', name: 'SCMP 중국', priority: 'high' },
 
-  // HKEX 공식 RSS (News Releases / Market Communications)
-  { url: 'https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en', category: 'hk-finance', name: 'HKEX News Releases', priority: 'high' },
+  // HKEX 공식 RSS
+  { url: 'https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en',        category: 'hk-finance', name: 'HKEX News Releases',        priority: 'high' },
   { url: 'https://www.hkex.com.hk/Services/RSS-Feeds/market-communications?sc_lang=en', category: 'hk-finance', name: 'HKEX Market Communications', priority: 'high' }
 ];
 
-// Reuters China — RSS가 막혀서 HTML 스크래핑으로 수집
+// Reuters China — RSS 제한 → HTML 스크래핑
 const REUTERS_CHINA_URL = 'https://www.reuters.com/world/china/';
 
 // 한국 뉴스 (연합뉴스 TLS 이슈 회피: 영문·대체 소스)
 const KOREA_NEWS_SOURCES = [
-  { name: 'Yonhap (EN)',     rss: 'https://en.yna.co.kr/RSS/news.xml',           category: 'korea-economy' },
-  { name: 'KED Global',      rss: 'https://kedglobal.com/newsRss',               category: 'korea-economy' },
-  { name: 'BusinessKorea',   rss: 'https://www.businesskorea.co.kr/rss/allEnglish.xml', category: 'korea-economy' },
-  { name: '매일경제',           rss: 'https://www.mk.co.kr/rss/30300001/',          category: 'korea-economy' },
-  { name: '한국경제',           rss: 'https://www.hankyung.com/feed/economy',       category: 'korea-economy' }
+  { name: 'Yonhap (EN)',   rss: 'https://en.yna.co.kr/RSS/news.xml',                 category: 'korea-economy' },
+  { name: 'KED Global',    rss: 'https://kedglobal.com/newsRss',                     category: 'korea-economy' },
+  { name: 'BusinessKorea', rss: 'https://www.businesskorea.co.kr/rss/allEnglish.xml', category: 'korea-economy' },
+  { name: '매일경제',         rss: 'https://www.mk.co.kr/rss/30300001/',                category: 'korea-economy' },
+  { name: '한국경제',         rss: 'https://www.hankyung.com/feed/economy',             category: 'korea-economy' }
 ];
 
 // 세계경제 (WSJ + Nikkei)
@@ -45,19 +45,18 @@ const GLOBAL_ECONOMY_SOURCES = [
   { name: 'Nikkei Asia',         rss: 'https://asia.nikkei.com/rss/feed/nar',             category: 'asia-economy' }
 ];
 
-// 중국 본토 확장 (CGTN은 자주 바뀌므로 기본 제외)
+// 중국 본토 확장
 const CHINA_COMPREHENSIVE_SOURCES = [
-  { name: 'Global Times', rss: 'https://www.globaltimes.cn/rss/outbrain.xml',           category: 'china-politics' },
-  { name: 'China Daily',  rss: 'http://www.chinadaily.com.cn/rss/china_rss.xml',        category: 'china-economy' }
-  // { name: 'CGTN', rss: '<<최신 섹션 RSS 붙여넣기>>', category: 'china-international' }
+  { name: 'Global Times', rss: 'https://www.globaltimes.cn/rss/outbrain.xml',    category: 'china-politics' },
+  { name: 'China Daily',  rss: 'http://www.chinadaily.com.cn/rss/china_rss.xml', category: 'china-economy' }
 ];
 
 /* -----------------------------------------------------------
- * 키워드/분류 유틸
+ * 분류/점수 유틸
  * ---------------------------------------------------------*/
 const keywordCategories = {
   'hk-economy': ['hong kong economy','hk gdp','hong kong growth','hk inflation','hong kong employment','hang seng','hsi','hong kong dollar','hkd','hk property','hong kong real estate','hk retail','hong kong tourism','hk exports','hong kong imports'],
-  'hk-finance': ['hong kong banking','hk financial','hkex','hong kong exchange','hk fintech','hong kong insurance','hk investment','hong kong funds','hong kong securities','hong kong ipo','hk listing','hong kong capital market'],
+  'hk-finance': ['hong kong banking','hk financial','hkex','hong kong exchange','hk fintech','hong kong insurance','hong kong investment','hong kong funds','hong kong securities','hong kong ipo','hk listing','hong kong capital market'],
   'hk-politics': ['hong kong government','hk policy','legco','legislative council','hong kong law','hk politics','hong kong society','hong kong social','hong kong education','hk healthcare','hong kong housing','one country two systems'],
   'hk-trade': ['hong kong trade','hk logistics','hong kong port','hk shipping','hong kong customs','re-export','entrepot','trade hub','hong kong wto','free trade agreement'],
   'korea-hk': ['korea hong kong','korean companies hong kong','samsung hong kong','lg hong kong','sk hong kong','korean investment hong kong','korea hk trade','korean tourists hong kong','korea china trade','korean wave hong kong','k-pop hong kong'],
@@ -68,14 +67,14 @@ const keywordCategories = {
 
 const calculateRelevanceScore = (text='') => {
   const t = text.toLowerCase();
-  let score = 0;
-  if (t.includes('hong kong') || t.includes('hk ')) score += 10;
-  if (t.includes('hang seng') || t.includes('hkd')) score += 8;
-  if (t.includes('economy') || t.includes('economic')) score += 5;
-  if (t.includes('trade') || t.includes('finance')) score += 5;
-  if (t.includes('korea') || t.includes('korean')) score += 7;
-  if (t.includes('global') || t.includes('international')) score += 3;
-  return score;
+  let s = 0;
+  if (t.includes('hong kong') || t.includes('hk ')) s += 10;
+  if (t.includes('hang seng') || t.includes('hkd')) s += 8;
+  if (t.includes('economy') || t.includes('economic')) s += 5;
+  if (t.includes('trade') || t.includes('finance')) s += 5;
+  if (t.includes('korea') || t.includes('korean')) s += 7;
+  if (t.includes('global') || t.includes('international')) s += 3;
+  return s;
 };
 
 const getDetailedCategory = (text='') => {
@@ -174,7 +173,7 @@ const logCategoryDistribution = (articles) => {
 };
 
 /* -----------------------------------------------------------
- * 수집기: RSS
+ * 수집기 (RSS)
  * ---------------------------------------------------------*/
 async function collectHKSpecializedFeeds() {
   const articles = [];
@@ -319,12 +318,11 @@ async function collectChinaComprehensiveNews() {
 }
 
 /* -----------------------------------------------------------
- * 수집기: Reuters China HTML 스크래핑
+ * Reuters China HTML 스크래핑
  * ---------------------------------------------------------*/
 async function collectReutersChinaScrape() {
   console.log('📰 Reuters China 스크래핑 수집 중...');
   const articles = [];
-
   try {
     const resp = await axios.get(REUTERS_CHINA_URL, {
       timeout: 15000,
@@ -333,19 +331,16 @@ async function collectReutersChinaScrape() {
         'Accept-Language': 'en-US,en;q=0.9'
       }
     });
-
     const $ = cheerio.load(resp.data);
 
-    // 1) 스토리 카드(일반)
+    // a[href^="/world/china/"] 형태의 카드 링크
     $('a[href^="/world/china/"]').each((i, el) => {
       const $a = $(el);
       const href = $a.attr('href');
       const title = $a.text().trim();
-
-      if (!title || title.length < 8) return; // 잡음 제거
+      if (!href || !title || title.length < 8) return;
       const url = resolveUrl(href, REUTERS_CHINA_URL);
 
-      // 설명/발행일 후보: 가까운 부모·형제의 <p>, <time>
       const parent = $a.closest('article, div');
       const desc = parent.find('p').first().text().trim() || '';
       const timeText = parent.find('time').first().attr('datetime') || parent.find('time').first().text().trim();
@@ -370,16 +365,15 @@ async function collectReutersChinaScrape() {
       });
     });
 
-    // 2) 백업 선택자: data-testid 헤딩(디자인 변경 대비)
+    // 디자인 변경 대비: 헤딩 백업 선택자
     $('[data-testid="Heading"]').each((i, el) => {
       const $h = $(el);
       const title = $h.text().trim();
       const linkEl = $h.closest('a');
       const href = linkEl.attr('href');
-
       if (!href || !title || !href.startsWith('/world/china/')) return;
-      const url = resolveUrl(href, REUTERS_CHINA_URL);
 
+      const url = resolveUrl(href, REUTERS_CHINA_URL);
       const parent = $h.closest('article, div');
       const desc = parent.find('p').first().text().trim() || '';
       const timeText = parent.find('time').first().attr('datetime') || parent.find('time').first().text().trim();
@@ -408,7 +402,6 @@ async function collectReutersChinaScrape() {
   } catch (e) {
     console.error('❌ Reuters China 스크래핑 오류:', e.message);
   }
-
   return articles;
 }
 
@@ -419,28 +412,17 @@ async function collectAllNews() {
   console.log('🚀 고급 뉴스 수집 시작...', new Date().toLocaleString());
   const all = [];
   try {
-    // 1) 홍콩 전문
     all.push(...await collectHKSpecializedFeeds());
-
-    // 2) Reuters China 스크래핑
     all.push(...await collectReutersChinaScrape());
-
-    // 3) 한국
     all.push(...await collectKoreanNews());
-
-    // 4) 세계경제
     all.push(...await collectGlobalEconomyNews());
-
-    // 5) 중국 종합
     all.push(...await collectChinaComprehensiveNews());
 
-    // 정리
     const finalArticles = deduplicateAndSort(all);
     newsDatabase = finalArticles.slice(0, 300);
 
     console.log(`✅ 총 ${finalArticles.length}개 기사 수집 완료 (우선순위 정렬)`);
-    console.log('📊 카테고리별 분포:');
-    logCategoryDistribution(finalArticles);
+    console.log('📊 카테고리별 분포:'); logCategoryDistribution(finalArticles);
     console.log('='.repeat(60));
     return finalArticles;
   } catch (e) {
@@ -463,7 +445,7 @@ function getRecentTrends() {
 /* -----------------------------------------------------------
  * Express
  * ---------------------------------------------------------*/
-app.use(cors({ origin: ['http://localhost:3000','http://127.0.0.1:3000'], credentials: true }));
+app.use(cors({ origin: '*', credentials: false }));
 app.use(express.static('public'));
 app.use(express.json());
 
@@ -619,8 +601,8 @@ app.get('/', (req, res) => {
 /* -----------------------------------------------------------
  * 서버 시작
  * ---------------------------------------------------------*/
-const PORT = process.env.PORT || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+const PORT = process.env.PORT || 3000;        // Render/Fly/Koyeb에서 자동 할당
+const HOST = process.env.HOST || '0.0.0.0';   // 외부 바인딩
 
 app.listen(PORT, HOST, async () => {
   console.log('='.repeat(70));
