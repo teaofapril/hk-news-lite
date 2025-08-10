@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>홍콩 중심 고급 뉴스 수집기 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <header class="px-6 py-5 bg-white border-b">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <h1 class="text-2xl font-bold">🗞️ 홍콩 중심 고급 뉴스 수집기</h1>
+      <button id="refreshBtn" class="px-4 py-2 rounded-xl bg-black text-white text-sm hover:opacity-90">
+        🔄 수동 새로고침
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-8">
+    <!-- 요약 카드 -->
+    <section id="summary" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border">
+        <p class="text-gray-500 text-sm">총 기사</p>
+        <p id="totalArticles" class="text-2xl font-semibold">-</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border">
+        <p class="text-gray-500 text-sm">홍콩</p>
+        <p id="countHK" class="text-2xl font-semibold">-</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border">
+        <p class="text-gray-500 text-sm">중국</p>
+        <p id="countCN" class="text-2xl font-semibold">-</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border">
+        <p class="text-gray-500 text-sm">글로벌</p>
+        <p id="countGL" class="text-2xl font-semibold">-</p>
+      </div>
+    </section>
+
+    <!-- 차트 -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">카테고리 Top 10</h2>
+          <span id="lastUpdate" class="text-xs text-gray-500"></span>
+        </div>
+        <canvas id="categoryChart" height="200"></canvas>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border">
+        <h2 class="font-semibold mb-2">최근 24시간 트렌드 키워드</h2>
+        <ul id="trendList" class="text-sm list-disc pl-5 space-y-1"></ul>
+      </div>
+    </section>
+
+    <!-- 필터 폼 -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border">
+      <div class="grid md:grid-cols-5 gap-3">
+        <input id="keywordInput" class="border rounded-xl px-3 py-2 text-sm" placeholder="키워드 (쉼표로 복수 입력)" />
+        <input id="sourceInput" class="border rounded-xl px-3 py-2 text-sm" placeholder="소스 (예: SCMP)" />
+        <select id="categorySelect" class="border rounded-xl px-3 py-2 text-sm">
+          <option value="">카테고리(전체)</option>
+        </select>
+        <select id="regionSelect" class="border rounded-xl px-3 py-2 text-sm">
+          <option value="">지역(전체)</option>
+          <option value="hong-kong">hong-kong</option>
+          <option value="china">china</option>
+          <option value="korea">korea</option>
+          <option value="global">global</option>
+          <option value="general">general</option>
+        </select>
+        <select id="prioritySelect" class="border rounded-xl px-3 py-2 text-sm">
+          <option value="">우선순위(전체)</option>
+          <option value="high">high</option>
+          <option value="medium">medium</option>
+          <option value="low">low</option>
+        </select>
+      </div>
+      <div class="mt-3 flex gap-2">
+        <button id="searchBtn" class="px-4 py-2 rounded-xl bg-black text-white text-sm hover:opacity-90">검색</button>
+        <button id="resetBtn" class="px-4 py-2 rounded-xl border text-sm">초기화</button>
+      </div>
+    </section>
+
+    <!-- 결과 표 -->
+    <section class="bg-white rounded-2xl p-0 shadow-sm border overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-gray-100 text-gray-700">
+            <tr>
+              <th class="text-left p-3">제목</th>
+              <th class="text-left p-3">소스</th>
+              <th class="text-left p-3">카테고리</th>
+              <th class="text-left p-3">지역</th>
+              <th class="text-left p-3">발행일</th>
+            </tr>
+          </thead>
+          <tbody id="newsBody"></tbody>
+        </table>
+      </div>
+      <!-- 페이지네이션 -->
+      <div class="flex items-center justify-between p-3">
+        <div class="text-xs text-gray-500" id="pageInfo">-</div>
+        <div class="flex gap-2">
+          <button id="prevBtn" class="px-3 py-1 rounded-lg border text-sm">이전</button>
+          <button id="nextBtn" class="px-3 py-1 rounded-lg border text-sm">다음</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      articles: [],
+      filtered: [],
+      page: 1,
+      pageSize: 20,
+      categories: []
+    };
+
+    const els = {
+      total: document.getElementById('totalArticles'),
+      hk: document.getElementById('countHK'),
+      cn: document.getElementById('countCN'),
+      gl: document.getElementById('countGL'),
+      last: document.getElementById('lastUpdate'),
+      trend: document.getElementById('trendList'),
+      newsBody: document.getElementById('newsBody'),
+      pageInfo: document.getElementById('pageInfo'),
+      prevBtn: document.getElementById('prevBtn'),
+      nextBtn: document.getElementById('nextBtn'),
+      refreshBtn: document.getElementById('refreshBtn'),
+      keywordInput: document.getElementById('keywordInput'),
+      sourceInput: document.getElementById('sourceInput'),
+      categorySelect: document.getElementById('categorySelect'),
+      regionSelect: document.getElementById('regionSelect'),
+      prioritySelect: document.getElementById('prioritySelect'),
+      searchBtn: document.getElementById('searchBtn'),
+      resetBtn: document.getElementById('resetBtn')
+    };
+
+    let catChart;
+
+    async function fetchJSON(url, options) {
+      const res = await fetch(url, options);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }
+
+    async function loadDashboard() {
+      const data = await fetchJSON('/api/dashboard');
+      const d = data.dashboard;
+      els.total.textContent = d.summary.totalArticles;
+      els.hk.textContent = d.regions.hongKong;
+      els.cn.textContent = d.regions.china;
+      els.gl.textContent = d.regions.global;
+      els.last.textContent = new Date(d.summary.lastUpdate).toLocaleString();
+
+      // 트렌드
+      els.trend.innerHTML = '';
+      d.recentTrends.forEach(t => {
+        const li = document.createElement('li');
+        li.textContent = `${t.keyword} (${t.count})`;
+        els.trend.appendChild(li);
+      });
+    }
+
+    async function loadCategories() {
+      const data = await fetchJSON('/api/categories');
+      const cats = Object.entries(data.stats.categories)
+        .sort((a,b)=>b[1]-a[1])
+        .slice(0, 10);
+      state.categories = Object.keys(data.stats.categories);
+
+      // 카테고리 셀렉트 채우기
+      els.categorySelect.innerHTML = '<option value="">카테고리(전체)</option>' +
+        state.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+
+      // 차트
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      if (catChart) catChart.destroy();
+      catChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: cats.map(c=>c[0]),
+          datasets: [{ label: '기사 수', data: cats.map(c=>c[1]) }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    async function loadNews(params={}) {
+      const qs = new URLSearchParams(params).toString();
+      const url = qs ? `/api/news?${qs}` : '/api/news';
+      const data = await fetchJSON(url);
+      state.articles = data.articles;
+      state.page = 1;
+      applyPagination();
+    }
+
+    function applyPagination() {
+      const start = (state.page - 1) * state.pageSize;
+      const end = start + state.pageSize;
+      const slice = state.articles.slice(start, end);
+
+      els.newsBody.innerHTML = slice.map(a => `
+        <tr class="border-t">
+          <td class="p-3">
+            <a class="text-blue-600 hover:underline" href="${a.url}" target="_blank" rel="noopener">
+              ${escapeHtml(a.title || '')}
+            </a>
+            <div class="text-xs text-gray-500 line-clamp-2">${escapeHtml(a.description || '')}</div>
+          </td>
+          <td class="p-3">${escapeHtml(a.source || '')}</td>
+          <td class="p-3">${escapeHtml(a.category || '')}</td>
+          <td class="p-3">${escapeHtml(a.region || '')}</td>
+          <td class="p-3">${a.publishedAt ? new Date(a.publishedAt).toLocaleString() : ''}</td>
+        </tr>
+      `).join('');
+
+      els.pageInfo.textContent = `${state.page} / ${Math.max(1, Math.ceil(state.articles.length / state.pageSize))} 페이지 (총 ${state.articles.length}건)`;
+      els.prevBtn.disabled = state.page <= 1;
+      els.nextBtn.disabled = end >= state.articles.length;
+    }
+
+    function escapeHtml(s) {
+      return (s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // 이벤트
+    els.prevBtn.addEventListener('click', () => { state.page--; applyPagination(); });
+    els.nextBtn.addEventListener('click', () => { state.page++; applyPagination(); });
+    els.refreshBtn.addEventListener('click', async () => {
+      try {
+        els.refreshBtn.disabled = true;
+        els.refreshBtn.textContent = '업데이트 중...';
+        await fetchJSON('/api/refresh', { method: 'POST' });
+        await Promise.all([loadDashboard(), loadCategories(), loadNews()]);
+      } finally {
+        els.refreshBtn.disabled = false;
+        els.refreshBtn.textContent = '🔄 수동 새로고침';
+      }
+    });
+
+    els.searchBtn.addEventListener('click', () => {
+      const params = {};
+      if (els.keywordInput.value.trim()) params.keywords = els.keywordInput.value.trim();
+      if (els.sourceInput.value.trim()) params.source = els.sourceInput.value.trim();
+      if (els.categorySelect.value) params.category = els.categorySelect.value;
+      if (els.regionSelect.value) params.region = els.regionSelect.value;
+      if (els.prioritySelect.value) params.priority = els.prioritySelect.value;
+      loadNews(params);
+    });
+    els.resetBtn.addEventListener('click', () => {
+      els.keywordInput.value = '';
+      els.sourceInput.value = '';
+      els.categorySelect.value = '';
+      els.regionSelect.value = '';
+      els.prioritySelect.value = '';
+      loadNews();
+    });
+
+    // 초기 로드
+    (async () => {
+      try {
+        await Promise.all([loadDashboard(), loadCategories(), loadNews()]);
+      } catch (e) {
+        console.error(e);
+        alert('데이터 로딩 중 오류가 발생했습니다.');
+      }
+    })();
+  </script>
+</body>
+</html>
